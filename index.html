@@ -3,222 +3,496 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Llanaditas – Landslide hazard viewer (EPADYM)</title>
-<link rel="stylesheet" href="lib/leaflet.css">
+<title>Bimsoils: from the shear box to the hillside</title>
 <style>
-  :root { --ink:#1d2430; --muted:#5b6676; --line:#d9dee6; --bg:#f6f7f9; --accent:#1f3864; }
-  * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); }
-  #app { display:flex; height:100%; }
-  #side { width:340px; min-width:300px; background:var(--bg); border-right:1px solid var(--line); overflow-y:auto; padding:18px 18px 24px; }
-  #map { flex:1; }
-  h1 { font-size:18px; margin:0 0 4px; line-height:1.3; }
-  .sub { font-size:12.5px; color:var(--muted); margin:0 0 16px; line-height:1.45; }
-  h2 { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; font-weight:600; }
-  .seg { display:flex; flex-wrap:wrap; gap:6px; }
-  .seg button { border:1px solid var(--line); background:#fff; color:var(--ink); padding:6px 9px; border-radius:6px; font-size:12.5px; cursor:pointer; text-align:left; }
-  .seg button:hover { border-color:#9aa6b8; }
-  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .seg button:disabled { opacity:.38; cursor:not-allowed; }
-  .seg.col button { width:100%; }
-  .note { font-size:11.5px; color:var(--muted); margin-top:6px; line-height:1.4; }
-  label.chk { display:flex; align-items:center; gap:8px; font-size:13px; margin:5px 0; cursor:pointer; }
-  input[type=range] { width:100%; }
-  #legend .row { display:flex; align-items:center; gap:8px; font-size:12px; margin:3px 0; }
-  #legend .sw { width:22px; height:13px; border:1px solid rgba(0,0,0,.25); border-radius:2px; flex:none; }
-  #legend .grp { font-size:11px; font-weight:600; color:var(--muted); margin:8px 0 2px; }
-  #legend .title { font-size:12.5px; font-weight:600; margin-bottom:4px; }
-  .foot { font-size:11px; color:var(--muted); margin-top:20px; line-height:1.45; border-top:1px solid var(--line); padding-top:10px; }
-  .leaflet-popup-content { font-size:12.5px; line-height:1.45; }
-  .pop-t { font-weight:600; font-size:13px; margin-bottom:4px; }
-  .bar { display:flex; height:10px; border-radius:3px; overflow:hidden; margin:4px 0 2px; border:1px solid rgba(0,0,0,.15); }
-  .bar span { display:block; height:100%; }
-  #ttl { position:absolute; z-index:500; top:10px; left:50%; transform:translateX(-50%); background:rgba(255,255,255,.93); padding:6px 12px; border-radius:6px; font-size:13px; box-shadow:0 1px 4px rgba(0,0,0,.2); pointer-events:none; text-align:center; max-width:70%; }
-  @media (max-width:760px) { #app { flex-direction:column-reverse; } #side { width:100%; height:46%; } #map { height:54%; } }
+/* VOICE: scientific plate, calm and exact. IDEA: a thesis defence binder with tabbed sections.
+   PICTURE: each tab opens with its own working chart. COLOUR: white, ink, block-shape inks (sphere orange, cube blue, irregular green), characterization inks (grey, purple, red).
+   TYPE: system serif for titles, system sans for text. LAYOUT: sticky tab bar, content up to 1240px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#11151b);--panel:light-dark(#f5f6f8,#19202a);--ink:light-dark(#141a22,#e8ecf2);--muted:light-dark(#5a6472,#9aa6b6);--line:light-dark(#dde1e7,#2b3440);--accent:light-dark(#1f3864,#8fb2ea);
+  --sph:#d95f02;--cub:#1f78b4;--irr:#1b9e77;--conv:#8c8c8c;--mat:#6a3d9a;--red:#c0392b;--low:#41ab5d;--med:#fec44f;--high:#99000d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.15;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:clamp(22px,2.6vw,30px)}h3{font-size:19px}
+p{max-width:72ch}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.muted{color:var(--muted)}
+.small{font-size:13.5px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div id="app">
-  <aside id="side">
-    <h1>Landslide hazard in Llanaditas, Medellín</h1>
-    <p class="sub">EPADYM results for three soil characterizations and the four scenarios of Table 9. Click a geological unit or an inventory point for details.</p>
 
-    <h2>Map</h2>
-    <div class="seg col" id="varSeg"></div>
+<style>
+header.top{border-bottom:1px solid var(--line);padding:22px 0 0}
+.who{font-size:14px;color:var(--muted);margin-bottom:6px}
+nav.tabs{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+nav.tabs a{flex:none;padding:13px 16px;text-decoration:none;color:var(--muted);font-weight:600;font-size:15px;border-bottom:3px solid transparent}
+nav.tabs a.on{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="who">Melissa Parra · Doctoral thesis on bimsoils · Universidad de Medellín</div>
+    <h1>From the shear box to the hillside</h1>
+    <p class="muted" style="margin-top:0">Block content and shape in the strength and landslide hazard of bimsoils: experimental, numerical and probabilistic models, applied to the Llanaditas hillside in Medellín.</p>
+  </div>
+  <nav class="tabs" aria-label="Sections"><div class="wrap">
+    <a href="#overview" data-t="overview">Overview</a>
+    <a href="#experimental" data-t="experimental">Experimental model</a>
+    <a href="#numerical" data-t="numerical">Numerical model</a>
+    <a href="#probabilistic" data-t="probabilistic">Probabilistic model</a>
+    <a href="#support" data-t="support">Support: figures and tables</a>
+  </div></nav>
+</header>
 
-    <h2>Model</h2>
-    <div class="seg col" id="modSeg"></div>
+<style>
+section.tab{display:none;padding:28px 0 56px}
+section.tab.on{display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card h3{margin-bottom:6px}
+.kpi{font-family:Georgia,serif;font-size:clamp(28px,3.4vw,40px);line-height:1;margin:4px 0 8px}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:10px 0 12px}
+.ctrl label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:4px}
+select,input[type=number],input[type=search]{font:inherit;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+select:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fig{position:relative;height:380px}
+.fig.tall{height:460px}
+.note{font-size:13.5px;color:var(--muted);margin-top:8px}
+figure{margin:0}
+figure img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:zoom-in}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:14px}
+.eq{font-family:Georgia,serif;font-size:18px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;overflow-x:auto;white-space:nowrap}
+.out{font-family:Georgia,serif;font-size:clamp(30px,4vw,44px);line-height:1}
+.warn{color:var(--red);font-size:14px;margin-top:8px}
+.sep{height:1px;background:var(--line);margin:34px 0}
+@media(max-width:860px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}.fig{height:320px}}
+</style>
 
-    <h2>Scenario</h2>
-    <div class="seg col" id="scnSeg"></div>
-    <div class="note" id="scnNote"></div>
-
-    <h2>Layers</h2>
-    <label class="chk"><input type="checkbox" id="chkUnits" checked> Geological units</label>
-    <label class="chk"><input type="checkbox" id="chkGH" checked> GeoHazards inventory (≤ 1 km)</label>
-    <label class="chk"><input type="checkbox" id="chkHS" checked> Hillshade</label>
-    <div style="font-size:12.5px;margin-top:8px">Result opacity <span id="opv">80</span>%</div>
-    <input type="range" id="op" min="0" max="100" value="80">
-
-    <h2>Legend</h2>
-    <div id="legend"></div>
-
-    <div class="foot">
-      Coordinates: WGS 84. Results computed on a 1 m grid in EPSG:9377 and reprojected for display.
-      Hazard categories after Alcaldía de Medellín (2022), Decreto 0265. Inventory: GeoHazards, Antioquia (location uncertainty “Mid”: points are approximate).
+<!-- ================= OVERVIEW ================= -->
+<section class="tab" id="t-overview"><div class="wrap">
+  <figure><img src="figs/thesis_figGA_en.jpg" alt="Graphical abstract of the thesis" data-cap="Graphical abstract."><figcaption>Graphical abstract.</figcaption></figure>
+  <div class="grid3" style="margin-top:26px">
+    <div class="card"><div class="muted small">Experimental model</div><div class="kpi">20 specimens</div>
+      <p class="small">Large-scale double shear (1.2 × 1.2 × 0.6 m), VBP up to 54 %, spheres, cubes and irregular crushed brick in a sand and a silt matrix. Friction angle from φm, VBP and Ψ with a leave-one-out error of 3.6°, against 14.8° with the matrix alone.</p>
+      <a href="#experimental">Open the experimental model →</a></div>
+    <div class="card"><div class="muted small">Numerical model</div><div class="kpi">384 virtual tests</div>
+      <p class="small">Three-dimensional finite element triaxial tests (RS3) calibrated only on the constituents. Positive rate in all 96 envelopes (0.019 to 0.042), within the experimental range; angular blocks within a factor of 0.7 to 1.2.</p>
+      <a href="#numerical">Open the numerical model →</a></div>
+    <div class="card"><div class="muted small">Probabilistic model</div><div class="kpi">96 ha hillside</div>
+      <p class="small">EPADYM (infinite slope, FOSM) on Llanaditas under rainfall and earthquake. With the proposed characterization the medium-hazard area falls from 46.7 % to 15.6 %; with reduced cohesion it is 38.7 %.</p>
+      <a href="#probabilistic">Open the hazard viewer →</a></div>
+  </div>
+  <div class="sep"></div>
+  <div class="grid2">
+    <div>
+      <h2>The question</h2>
+      <p>The slope deposits on the hillsides of Medellín are bimsoils: rock blocks in a weaker soil matrix. Undisturbed samples cannot be taken at a representative scale, so practice gives them the strength of their matrix. The thesis measures how much that simplification changes the strength and the landslide hazard.</p>
+      <h2 style="margin-top:22px">The proposed characterization</h2>
+      <div class="eq">φ<sub>bim</sub> = arctan { tan φ<sub>m</sub> [ 1 + (0.0839 Ψ − 0.0356) · VBP ] },&nbsp;&nbsp; c<sub>bim</sub> = c<sub>m</sub></div>
+      <p class="small muted">Friction from the matrix friction angle, the block proportion (VBP, %) and the Wadell sphericity of the blocks (Ψ); cohesion as measured on the matrix. The reduced cohesion, c<sub>m</sub>(1 − VBP/100)<sup>1.40</sup>, is kept as the bound that shows the sensitivity of the hazard.</p>
     </div>
-  </aside>
-  <div id="map"><div id="ttl"></div></div>
-</div>
+    <div>
+      <h2>Main findings</h2>
+      <p>Blocks raise the friction angle in every series, faster for rounder blocks: 0.0483 per % of VBP for spheres, 0.0320 for cubes and 0.0189 for irregular fragments. In the silt the cohesion falls from 29.1 to 10.6 kPa as blocks replace matrix.</p>
+      <p>On the hillside, the proposed characterization makes every bimsoil unit more stable: the area with saturated FS below 1 falls from 2.3 % to 1.6 % and the mean total annual probability of failure from 5.2 × 10⁻⁴ to 1.5 × 10⁻⁴. With the cohesion reduced by the blocks the area below 1 grows to 15.5 %, so the cohesion of the composite, more than the gain in friction, controls the estimate.</p>
+      <p class="small muted">Source: Abstract and Chapter 8 of the thesis.</p>
+    </div>
+  </div>
+</div></section>
 
-<script src="lib/leaflet.js"></script>
-<script src="data/data.js"></script>
+<!-- ================= EXPERIMENTAL ================= -->
+<section class="tab" id="t-experimental"><div class="wrap">
+  <h2>Experimental model</h2>
+  <p>Multistage double shear tests on reconstituted specimens. Choose a series to see the failure points of each loading stage and the adopted Mohr–Coulomb envelope of each specimen.</p>
+  <div class="ctrl">
+    <label>Series<select id="exSeries"></select></label>
+  </div>
+  <div class="fig tall"><canvas id="chEnv"></canvas></div>
+  <div class="note" id="exNote"></div>
+
+  <div class="sep"></div>
+  <div class="grid2">
+    <div>
+      <h3>Friction angle against block proportion</h3>
+      <div class="ctrl"><label>Specimens<select id="exPop">
+        <option value="cal">2026 campaign and silt series (calibration)</option>
+        <option value="all">All, including the 2025 campaign</option></select></label></div>
+      <div class="fig"><canvas id="chPhi"></canvas></div>
+      <div class="note">Lines: Equation 7.3 with the matrix baselines (sand tan φm = 0.483, silt tan φm = 0.390), drawn up to the calibrated limit. The 2025 campaign differs in level, attributed to the measuring chain (Section 7.1.6).</div>
+    </div>
+    <div>
+      <h3>Strength estimation calculator</h3>
+      <p class="small muted">Equation 7.3 for preliminary assessment within the calibrated ranges.</p>
+      <div class="ctrl">
+        <label>φm, matrix (°)<input type="number" id="cPhi" value="25.8" step="0.1" min="5" max="45"></label>
+        <label>cm, matrix (kPa)<input type="number" id="cC" value="10" step="0.5" min="0"></label>
+        <label>VBP (%)<input type="number" id="cV" value="30" step="1" min="0" max="75"></label>
+        <label>Block shape<select id="cS">
+          <option value="1">Spheres, Ψ = 1.00</option><option value="0.806" selected>Cubes, Ψ = 0.806</option>
+          <option value="0.65">Irregular, Ψ = 0.65</option><option value="x">Other Ψ…</option></select></label>
+        <label id="cPsiL" hidden>Ψ<input type="number" id="cPsi" value="0.8" step="0.01" min="0.5" max="1"></label>
+      </div>
+      <div class="grid2" style="gap:12px">
+        <div class="card"><div class="muted small">Friction angle of the bimsoil</div><div class="out" id="oPhi">–</div><div class="small muted" id="oK"></div></div>
+        <div class="card"><div class="muted small">Cohesion: proposed / reduced bound</div><div class="out" id="oC" style="font-size:clamp(24px,3vw,34px)">–</div><div class="small muted">Reduced: cm (1 − VBP/100)<sup>1.40</sup></div></div>
+      </div>
+      <div class="warn" id="oW"></div>
+      <div class="fig" style="height:220px;margin-top:10px"><canvas id="chCalc"></canvas></div>
+    </div>
+  </div>
+  <div class="sep"></div>
+  <h3>Key figures</h3>
+  <div class="figs" id="figsExp"></div>
+</div></section>
+
+<!-- ================= NUMERICAL ================= -->
+<section class="tab" id="t-numerical"><div class="wrap">
+  <h2>Numerical model</h2>
+  <p>Virtual triaxial tests in RS3, with three random block arrangements per configuration. The model was calibrated only on the properties of the constituents and then compared with the experimental formulation.</p>
+  <div class="grid2">
+    <div>
+      <h3>Friction angle of the composites</h3>
+      <div class="ctrl"><label>Matrix<select id="nuM"><option>Sand</option><option>Silt</option></select></label></div>
+      <div class="fig"><canvas id="chNum"></canvas></div>
+      <div class="note">Solid: envelope of each configuration (three arrangements). Dashed: Equation 7.3 for the same matrix and shape.</div>
+    </div>
+    <div>
+      <h3>Relative rate k against VBP</h3>
+      <div class="ctrl"><label>Shape<select id="nuS"><option value="cubes">Cubes</option><option value="spheres">Spheres</option><option value="irregular">Irregular</option></select></label></div>
+      <div class="fig"><canvas id="chK"></canvas></div>
+      <div class="note">Horizontal lines: rate of the experimental formulation for that shape. The model rate grows with VBP and is larger in the silt; the spheres fall below the formulation, which the thesis attributes to block rotation not represented by the model.</div>
+    </div>
+  </div>
+  <div class="sep"></div>
+  <h3>Key figures</h3>
+  <div class="figs" id="figsNum"></div>
+</div></section>
+
+<!-- ================= PROBABILISTIC ================= -->
+<section class="tab" id="t-probabilistic"><div class="wrap">
+  <h2>Probabilistic hazard model</h2>
+  <p>EPADYM results for the Llanaditas hillside in the three characterizations and the four triggering scenarios of Table 9. Use the menus of the viewer to change map, model and scenario; click a geological unit or an inventory point for details.</p>
+  <div style="border:1px solid var(--line);border-radius:10px;overflow:hidden;height:min(78vh,720px)"><iframe id="visorFrame" title="Landslide hazard viewer" style="width:100%;height:100%;border:0"></iframe></div>
+  <p class="small"><a href="visor/index.html" target="_blank" rel="noopener">Open the viewer in a full window ↗</a></p>
+  <div class="sep"></div>
+  <div class="grid2">
+    <div>
+      <h3>Area by hazard category, study zone</h3>
+      <div class="ctrl">
+        <label>Variable<select id="hzV"></select></label>
+        <label>Scenario<select id="hzS"></select></label>
+      </div>
+      <div class="fig" style="height:300px"><canvas id="chHz"></canvas></div>
+      <div class="note">Hazard category (Alcaldía de Medellín, 2022): low PFA &lt; 2 × 10⁻⁴, medium 2 × 10⁻⁴ ≤ PFA &lt; 0.05, high PFA ≥ 0.05 per year. No cell reaches the high category.</div>
+    </div>
+    <div>
+      <h3>Statistics by geological unit</h3>
+      <div class="ctrl">
+        <label>Variable<select id="stV">
+          <option value="FSEsat">Saturated static safety factor, mean</option><option value="FSEseco">Dry static safety factor, mean</option>
+          <option value="FSEsat|pct">Saturated FS: % of area below 1</option><option value="r_PFT">Total annual PF, mean</option></select></label>
+        <label>Scenario<select id="stS">
+          <option value="20 años|45 años">Scenario 1</option><option value="20 años|500 años">Scenario 2</option>
+          <option value="100 años|45 años">Scenario 3</option><option value="100 años|500 años">Scenario 4</option></select></label>
+      </div>
+      <div class="fig tall"><canvas id="chSt"></canvas></div>
+      <div class="note" id="stNote"></div>
+    </div>
+  </div>
+  <div class="sep"></div>
+  <h3>Key figures</h3>
+  <div class="figs" id="figsPro"></div>
+</div></section>
+
+<!-- ================= SUPPORT ================= -->
+<style>
+.tbl{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);cursor:pointer;font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+dialog{border:0;border-radius:10px;padding:0;max-width:min(1200px,96vw);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog img{display:block;max-width:100%;max-height:80vh;margin:0 auto;background:#fff}
+dialog .cap{padding:12px 16px;font-size:14px}
+dialog button{position:absolute;top:8px;right:8px;min-height:40px;min-width:40px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;cursor:pointer}
+</style>
+<section class="tab" id="t-support"><div class="wrap">
+  <h2>Support: figures and tables</h2>
+  <h3 style="margin-top:14px">Figures</h3>
+  <div class="ctrl">
+    <label>Part<select id="fgP">
+      <option value="all">All</option><option value="exp">Experimental</option><option value="num">Numerical</option><option value="pro">Probabilistic</option>
+      <option value="frame">Framework and methodology</option><option value="annexA">Annex A. Constituent materials</option><option value="annexB">Annex B. Specimen fabrication</option>
+      <option value="annexC">Annex C. Shear test records</option><option value="annexD">Annex D. Statistical analysis</option><option value="annexE">Annex E. Numerical modeling</option></select></label>
+    <label>Search captions<input type="search" id="fgQ" placeholder="e.g. envelope, VBP, cubes"></label>
+  </div>
+  <div class="small muted" id="fgN"></div>
+  <div class="figs" id="figsAll"></div>
+
+  <div class="sep"></div>
+  <h3>Tables</h3>
+  <div class="ctrl">
+    <label>Table<select id="tbS">
+      <option value="spec">Experimental specimens (Annex D)</option>
+      <option value="num">Numerical configurations (Annex E)</option>
+      <option value="units">Block proportion and sphericity of the units (Section 7.3.2)</option>
+      <option value="params">EPADYM input parameters by unit and characterization (Annex F)</option>
+      <option value="haz">Area by hazard category and unit (Annex F)</option>
+      <option value="stats">FS and PF statistics by unit (Annex F)</option></select></label>
+    <label>Filter rows<input type="search" id="tbQ" placeholder="type to filter"></label>
+  </div>
+  <div class="small muted" id="tbN"></div>
+  <div class="tbl"><table id="tb"></table></div>
+</div></section>
+
+<dialog id="lb"><button aria-label="Close" id="lbX">×</button><img id="lbI" alt=""><div class="cap" id="lbC"></div></dialog>
+
+<footer class="wrap small muted" style="padding:24px max(4vw,16px) 40px;border-top:1px solid var(--line)">
+  Data and figures: thesis manuscript and annexes A–F. Hazard maps: EPADYM final runs, 1 m grid, EPSG:9377. Landslide inventory: GeoHazards, Antioquia.
+</footer>
+
+<script src="lib/chart.umd.js"></script>
+<script src="data/thesis_data.js"></script>
 <script>
-const VARS = [
-  {k:"cat",   t:"Hazard category by total annual probability of failure", s:"scn"},
-  {k:"pft",   t:"Total annual probability of failure", s:"scn"},
-  {k:"pfdry", t:"Annual probability of failure, dry condition", s:"pga"},
-  {k:"pfsat", t:"Annual probability of failure, saturated condition", s:"pga"},
-  {k:"fsdry", t:"Dry static safety factor", s:"none"},
-  {k:"fssat", t:"Saturated static safety factor", s:"none"},
-];
-const MODS = [
-  {k:"conv",    t:"(a) Conventional scenario"},
-  {k:"matrix",  t:"(b) Bimsoil scenario with matrix cohesion (proposed)"},
-  {k:"reduced", t:"(c) Bimsoil scenario with reduced cohesion"},
-];
-const SCNS = [
-  {k:"s1", t:"Scenario 1: rainfall 20 years, PGA 45 years",  pga:"pga45"},
-  {k:"s2", t:"Scenario 2: rainfall 20 years, PGA 500 years", pga:"pga500"},
-  {k:"s3", t:"Scenario 3: rainfall 100 years, PGA 45 years", pga:"pga45"},
-  {k:"s4", t:"Scenario 4: rainfall 100 years, PGA 500 years",pga:"pga500"},
-];
-const LEG = {
-  fs: {title:"Safety factor (FS)", rows:[
-    ["High",   [["#c0392b","FS ≤ 1.0"],["#f39c3d","1.0 – 1.2"]]],
-    ["Medium", [["#fdd08a","1.2 – 1.5"]]],
-    ["Low",    [["#d9f0a3","1.5 – 2.0"],["#a1d99b","2.0 – 3.0"],["#41ab5d","3.0 – 5.0"],["#006837","≥ 5.0"]]]],
-    note:"Classes after Table 2: High ≤ 1.2, Medium 1.2–1.5, Low > 1.5. Values above 10 are shown as 10."},
-  pf: {title:"PFA, annual probability of failure", rows:[
-    ["Low: PFA < 2 × 10⁻⁴ per year", [["#005a32","0 – 0.001 %"],["#41ab5d","0.001 – 0.01 %"],["#addd8e","0.01 – 0.02 %"]]],
-    ["Medium: 2 × 10⁻⁴ ≤ PFA < 0.05 per year", [["#fff3a8","0.02 – 0.1 %"],["#fec44f","0.1 – 1 %"],["#fd8d3c","1 – 5 %"]]],
-    ["High: PFA ≥ 0.05 per year", [["#99000d","≥ 5 %"]]]],
-    note:"Hazard category (Alcaldía de Medellín, 2022)."},
-  cat: {title:"Hazard category (Alcaldía de Medellín, 2022)", rows:[
-    ["", [["#41ab5d","Low: PFA < 2 × 10⁻⁴ per year"],["#fec44f","Medium: 2 × 10⁻⁴ ≤ PFA < 0.05 per year"],["#99000d","High: PFA ≥ 0.05 per year"]]]],
-    note:"PFA: annual probability of failure."},
-};
-
-const st = {v:"cat", m:"matrix", s:"s1"};
-
-// ---------- map
-const map = L.map("map", {zoomControl:true, preferCanvas:true});
-const esriUrl = n => `https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`;
-const streets = L.tileLayer(esriUrl("World_Street_Map"), {maxZoom:20, maxNativeZoom:19, attribution:"Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors"});
-const topo = L.tileLayer(esriUrl("World_Topo_Map"), {maxZoom:20, maxNativeZoom:19, attribution:"Tiles © Esri — Esri, HERE, Garmin, OpenStreetMap contributors"});
-const sat = L.tileLayer(esriUrl("World_Imagery"), {maxZoom:20, maxNativeZoom:19, attribution:"Imagery © Esri, Maxar, Earthstar Geographics"});
-const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:20, maxNativeZoom:19, attribution:"© OpenStreetMap contributors"});
-const none = L.layerGroup();
-const bases = {"Streets (Esri)":streets, "Topographic (Esri)":topo, "Satellite (Esri)":sat, "No basemap (offline)":none};
-if (location.protocol.startsWith("http")) bases["OpenStreetMap"] = osm;  // OSM blocks pages opened as local files
-streets.addTo(map);
-L.control.layers(bases, null, {position:"topright"}).addTo(map);
-L.control.scale({imperial:false}).addTo(map);
-
-map.createPane("hs");  map.getPane("hs").style.zIndex = 350;
-map.createPane("res"); map.getPane("res").style.zIndex = 360;
-map.createPane("vec"); map.getPane("vec").style.zIndex = 420;
-
-const hs = L.imageOverlay("data/layers/hillshade.png", MANIFEST.layers.hillshade, {pane:"hs", opacity:0.55}).addTo(map);
-let res = null;
-
-const area = L.geoJSON(AREA, {pane:"vec", interactive:false, style:{color:"#111", weight:2.2, fill:false}}).addTo(map);
-map.fitBounds(area.getBounds(), {padding:[20,20]});
-
-function pctBar(p){ return `<div class="bar"><span style="width:${p[0]}%;background:#41ab5d"></span><span style="width:${p[1]}%;background:#fec44f"></span><span style="width:${p[2]}%;background:#99000d"></span></div>`; }
-const units = L.geoJSON(UNITS, {pane:"vec",
-  style:{color:"#222", weight:0.9, opacity:0.8, fillOpacity:0},
-  onEachFeature:(f, l) => {
-    l.on("mouseover", () => l.setStyle({weight:2.4, color:"#000"}));
-    l.on("mouseout",  () => l.setStyle({weight:0.9, color:"#222"}));
-    l.on("click", e => {
-      const p = f.properties, sc = st.s;
-      const sv = (STATS[st.m]||{})[sc] || {}, r = sv[p.Desc_geo];
-      const mt = MODS.find(x=>x.k===st.m).t, stx = SCNS.find(x=>x.k===sc).t;
-      let h = `<div class="pop-t">${p.unit}</div>Area in the EPADYM layer: ${p.area_ha.toFixed(2)} ha`;
-      if (r) h += `<div style="margin-top:6px">Hazard category, total PFA<br><span style="color:#5b6676">${mt}<br>${stx}</span></div>${pctBar(r)}Low ${r[0]} % · Medium ${r[1]} % · High ${r[2]} %`;
-      L.popup().setLatLng(e.latlng).setContent(h).openOn(map);
-    });
-  }}).addTo(map);
-
-const gh = L.geoJSON(GEOHAZ, {pane:"vec",
-  pointToLayer:(f, ll) => {
-    const tri = f.properties.type === "Landslide";
-    const icon = L.divIcon({className:"", iconSize:[16,16], iconAnchor:[8,8],
-      html: tri ? `<svg width="16" height="16"><polygon points="8,1 15,15 1,15" fill="#2b2bd9" stroke="#fff" stroke-width="1.6"/></svg>`
-                : `<svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#2b2bd9" stroke="#fff" stroke-width="1.6"/></svg>`});
-    return L.marker(ll, {icon});
-  },
-  onEachFeature:(f, l) => {
-    const p = f.properties, d = (p.date||"").slice(0,10);
-    l.bindPopup(`<div class="pop-t">${p.type}${p.subtype && p.subtype!=="None" ? " – "+p.subtype : ""}</div>
-      Date: ${d}<br>${p.site && p.site!=="None" ? "Site: "+p.site+"<br>" : ""}Source: ${p.source||"–"}<br>
-      Trigger: ${p.triggering||"–"} · Fatalities: ${p.fatalities ?? "–"}<br>
-      Distance to model area: ${p.dist_m} m<br><span style="color:#5b6676">GeoHazards ID ${p.id} · location uncertainty ${p.uncertainty}</span>`);
-  }}).addTo(map);
-
-// ---------- controls
-function seg(id, items, key){
-  const el = document.getElementById(id); el.innerHTML = "";
-  items.forEach(it => { const b = document.createElement("button"); b.textContent = it.t; b.dataset.k = it.k;
-    b.onclick = () => { st[key] = it.k; render(); }; el.appendChild(b); });
+{
+const T = window.THESIS;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {Sphere:"#d95f02", Cube:"#1f78b4", Irregular:"#1b9e77", spheres:"#d95f02", cubes:"#1f78b4", irregular:"#1b9e77",
+           conv:"#8c8c8c", mat:"#6a3d9a", red:"#c0392b", low:"#41ab5d", med:"#fec44f", high:"#99000d"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const charts = {};
+function mk(id, cfg){ if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); return charts[id]; }
+function base(xT, yT, extra={}){
+  const ink = css("--ink"), grid = css("--line"), mut = css("--muted");
+  return Object.assign({responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{legend:{labels:{color:ink, boxWidth:14, font:{size:12}}}, tooltip:{}},
+    scales:{x:{type:"linear", title:{display:true,text:xT,color:mut}, ticks:{color:mut}, grid:{color:grid}},
+            y:{title:{display:true,text:yT,color:mut}, ticks:{color:mut}, grid:{color:grid}}}}, extra);
 }
-seg("varSeg", VARS, "v"); seg("modSeg", MODS, "m"); seg("scnSeg", SCNS, "s");
+Chart.defaults.font.family = '"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
 
-function layerKey(){
-  const v = VARS.find(x=>x.k===st.v);
-  if (v.s === "none") return `${st.v}_${st.m}`;
-  if (v.s === "pga")  return `${st.v}_${st.m}_${SCNS.find(x=>x.k===st.s).pga}`;
-  return `${st.v}_${st.m}_${st.s}`;
+/* ---------- tabs ---------- */
+const TABS = ["overview","experimental","numerical","probabilistic","support"];
+const drawn = {};
+function show(){
+  let t = (location.hash || "#overview").slice(1); if (!TABS.includes(t)) t = "overview";
+  TABS.forEach(k => document.getElementById("t-"+k).classList.toggle("on", k===t));
+  document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.t===t));
+  if (!drawn[t]) { drawn[t] = true; ({experimental:initExp, numerical:initNum, probabilistic:initPro, support:initSup}[t] || (()=>{}))(); }
 }
-function legend(){
-  const g = st.v.startsWith("fs") ? LEG.fs : st.v === "cat" ? LEG.cat : LEG.pf;
-  let h = `<div class="title">${g.title}</div>`;
-  g.rows.forEach(([grp, rows]) => { if (grp) h += `<div class="grp">${grp}</div>`;
-    rows.forEach(([c,t]) => h += `<div class="row"><span class="sw" style="background:${c}"></span>${t}</div>`); });
-  h += `<div class="grp" style="margin-top:10px">Inventory</div>
-    <div class="row"><svg width="22" height="14"><polygon points="11,1 18,13 4,13" fill="#2b2bd9" stroke="#fff" stroke-width="1.4"/></svg>Landslide (GeoHazards)</div>
-    <div class="row"><svg width="22" height="14"><circle cx="11" cy="7" r="5.5" fill="#2b2bd9" stroke="#fff" stroke-width="1.4"/></svg>Debris flow (GeoHazards)</div>
-    <div class="row"><span class="sw" style="background:none;border:2px solid #111"></span>EPADYM model area</div>
-    <div class="note">${g.note}</div>`;
-  document.getElementById("legend").innerHTML = h;
+window.addEventListener("hashchange", () => { show(); window.scrollTo({top:0}); });
+
+/* ---------- figures ---------- */
+const FIG = f => T.figs.find(x => x.file === f);
+function figCards(el, files){
+  const box = document.getElementById(el);
+  box.innerHTML = files.map(f => { const x = FIG(f); if (!x) return "";
+    return `<figure><img loading="lazy" src="figs/${esc(x.file)}" alt="${esc(x.caption)}" data-cap="${esc(x.caption)}"><figcaption>${esc(x.caption)}</figcaption></figure>`; }).join("");
 }
-function render(){
-  const v = VARS.find(x=>x.k===st.v);
-  document.querySelectorAll("#varSeg button").forEach(b => b.classList.toggle("on", b.dataset.k===st.v));
-  document.querySelectorAll("#modSeg button").forEach(b => b.classList.toggle("on", b.dataset.k===st.m));
-  const pg = SCNS.find(x=>x.k===st.s).pga;
-  document.querySelectorAll("#scnSeg button").forEach(b => {
-    b.disabled = v.s === "none";
-    b.classList.toggle("on", v.s==="scn" ? b.dataset.k===st.s : v.s==="pga" ? SCNS.find(x=>x.k===b.dataset.k).pga===pg : false);
+const lb = document.getElementById("lb");
+document.addEventListener("click", e => { const im = e.target.closest("figure img"); if (!im) return;
+  document.getElementById("lbI").src = im.src; document.getElementById("lbI").alt = im.alt;
+  document.getElementById("lbC").textContent = im.dataset.cap || im.alt; lb.showModal(); });
+document.getElementById("lbX").onclick = () => lb.close();
+lb.addEventListener("click", e => { if (e.target === lb) lb.close(); });
+
+/* ---------- experimental ---------- */
+const SERIES = [
+  {k:"Sphere 2026", t:"Sand matrix, spheres (2026)"}, {k:"Cube 2026", t:"Sand matrix, cubes (2026)"},
+  {k:"Irregular", t:"Silt matrix, irregular crushed brick"},
+  {k:"Sphere 2025", t:"Sand matrix, spheres (2025 campaign)"}, {k:"Cube 2025", t:"Sand matrix, cubes (2025 campaign)"}];
+const PSI = {Sphere:1, Cube:0.806, Irregular:0.65}, TANM = {Sphere:0.483, Cube:0.483, Irregular:0.390}, LIM = {Sphere:40, Cube:40, Irregular:54};
+const kPsi = p => -0.0356 + 0.0839*p;
+const phiEq = (tanm, psi, v) => Math.atan(tanm*(1 + kPsi(psi)*v)) * 180/Math.PI;
+function initExp(){
+  const s = document.getElementById("exSeries");
+  s.innerHTML = SERIES.map(x => `<option value="${x.k}">${esc(x.t)}</option>`).join("");
+  s.onchange = drawEnv; drawEnv();
+  document.getElementById("exPop").onchange = drawPhi; drawPhi();
+  ["cPhi","cC","cV","cS","cPsi"].forEach(id => document.getElementById(id).oninput = calc); calc();
+  figCards("figsExp", ["thesis_fig9.jpg","thesis_fig17.jpg","thesis_fig18.jpg","thesis_fig22.jpg","thesis_fig23.jpg","thesis_fig24.jpg"]);
+}
+function drawEnv(){
+  const pop = document.getElementById("exSeries").value;
+  const sp = T.specimens.filter(x => x.pop === pop).sort((a,b) => a.vbp - b.vbp);
+  const col = C[sp[0].geom], n = sp.length;
+  const ds = [];
+  let smax = 0; sp.forEach(x => (T.points[x.id]||[]).forEach(p => smax = Math.max(smax, p[0])));
+  smax = Math.ceil(smax/10)*10 + 5;
+  sp.forEach((x,i) => {
+    const a = 0.35 + 0.65*(n>1 ? i/(n-1) : 1);
+    const c = col + Math.round(a*255).toString(16).padStart(2,"0");
+    const e = T.envelopes[x.id];
+    ds.push({type:"scatter", label:`${x.id} · VBP ${x.vbp} %`, data:(T.points[x.id]||[]).map(p=>({x:p[0],y:p[1]})), backgroundColor:c, borderColor:c, pointRadius:5});
+    if (e) ds.push({type:"line", label:`${x.id}: φ = ${e.phi.toFixed(1)}°, c = ${e.c.toFixed(1)} kPa`, data:[{x:0,y:e.c},{x:smax,y:e.c+smax*e.tan}], borderColor:c, borderWidth:2, pointRadius:0, borderDash: x.vbp===0 ? [6,4] : []});
   });
-  document.getElementById("scnNote").textContent =
-    v.s === "none" ? "Static safety factors do not depend on rainfall or earthquake." :
-    v.s === "pga"  ? "Dry and saturated annual PF do not change with rainfall: Scenarios 1 and 3 share PGA 45 years, Scenarios 2 and 4 share PGA 500 years." : "";
-  const k = layerKey(), op = document.getElementById("op").value/100;
-  if (res) map.removeLayer(res);
-  res = L.imageOverlay(`data/layers/${k}.png`, MANIFEST.layers[k], {pane:"res", opacity:op}).addTo(map);
-  res.getElement && res.on("load", () => { const e = res.getElement(); if (e) e.style.imageRendering = "pixelated"; });
-  const mt = MODS.find(x=>x.k===st.m).t;
-  const stx = v.s==="none" ? "" : v.s==="pga" ? (pg==="pga45" ? " · Scenarios 1 and 3: PGA 45 years" : " · Scenarios 2 and 4: PGA 500 years") : " · " + SCNS.find(x=>x.k===st.s).t;
-  document.getElementById("ttl").innerHTML = `<b>${v.t}</b><br>${mt}${stx}`;
-  legend();
+  const oE = base("Normal stress σ (kPa)", "Shear stress τ (kPa)"); oE.plugins.legend.labels.filter = it => ds[it.datasetIndex].type === "line";
+  mk("chEnv", {data:{datasets:ds}, options: oE});
+  charts.chEnv.options.scales.x.min = 0; charts.chEnv.options.scales.y.min = 0; charts.chEnv.update();
+  document.getElementById("exNote").textContent = "Points: failure point of each valid loading stage. Lines: adopted envelope of each specimen; dashed, the matrix without blocks (VBP 0). Darker colour means higher VBP.";
 }
-document.getElementById("op").oninput = e => { document.getElementById("opv").textContent = e.target.value; if (res) res.setOpacity(e.target.value/100); };
-document.getElementById("chkUnits").onchange = e => e.target.checked ? units.addTo(map) : map.removeLayer(units);
-document.getElementById("chkGH").onchange    = e => e.target.checked ? gh.addTo(map)    : map.removeLayer(gh);
-document.getElementById("chkHS").onchange    = e => e.target.checked ? hs.addTo(map)    : map.removeLayer(hs);
-render();
+function drawPhi(){
+  const all = document.getElementById("exPop").value === "all";
+  const ds = [];
+  ["Sphere","Cube","Irregular"].forEach(g => {
+    const pts = T.specimens.filter(x => x.geom===g && (all || x.camp2026===1 || g==="Irregular"));
+    ds.push({type:"scatter", label:`${g === "Irregular" ? "Irregular (silt)" : g+"s (sand)"}`, data:pts.map(x=>({x:x.vbp,y:x.phi,id:x.id,pop:x.pop})), backgroundColor:C[g], pointStyle: g==="Sphere"?"circle":g==="Cube"?"rect":"triangle", pointRadius:6});
+    const line = []; for (let v=0; v<=LIM[g]; v+=1) line.push({x:v, y:phiEq(TANM[g], PSI[g], v)});
+    ds.push({type:"line", label:`Eq. 7.3, Ψ = ${PSI[g]}`, data:line, borderColor:C[g], borderWidth:2, pointRadius:0});
+  });
+  const o = base("Volumetric block proportion, VBP (%)", "Friction angle φ (°)");
+  o.plugins.tooltip.callbacks = {label: c => c.raw.id ? `${c.raw.id} (${c.raw.pop}): VBP ${c.raw.x} %, φ ${c.raw.y}°` : `${c.dataset.label}: ${c.raw.y.toFixed(1)}° at ${c.raw.x} %`};
+  mk("chPhi", {data:{datasets:ds}, options:o});
+}
+function calc(){
+  const sel = document.getElementById("cS").value;
+  document.getElementById("cPsiL").hidden = sel !== "x";
+  const psi = sel === "x" ? +document.getElementById("cPsi").value : +sel;
+  const pm = +document.getElementById("cPhi").value, cm = +document.getElementById("cC").value, v = +document.getElementById("cV").value;
+  const k = kPsi(psi), tm = Math.tan(pm*Math.PI/180);
+  const lim = psi <= 0.65 + 1e-9 ? 54 : 40;
+  const vUse = Math.min(v, lim);
+  const ph = phiEq(tm, psi, vUse);
+  const cr = cm * Math.pow(1 - v/100, 1.40);
+  document.getElementById("oPhi").textContent = isFinite(ph) ? ph.toFixed(1) + "°" : "–";
+  document.getElementById("oK").textContent = `k(Ψ) = ${k.toFixed(4)} per % of VBP` + (v > lim ? ` · evaluated at the calibrated limit, VBP = ${lim} %` : "");
+  document.getElementById("oC").textContent = `${cm.toFixed(1)} / ${cr.toFixed(1)} kPa`;
+  const w = [];
+  if (psi < 0.65) w.push("Ψ below 0.65 is outside the calibrated range; Equation 7.2 is not extrapolated.");
+  if (v > lim && v <= 75) w.push(`VBP above ${lim} %: the friction angle is held at the calibrated limit (Section 6.3.2), a conservative choice.`);
+  if (v > 75) w.push("VBP above 75 %: clast-supported material, outside the framework; read the result as a lower bound.");
+  document.getElementById("oW").textContent = w.join(" ");
+  const line = []; for (let x=0; x<=Math.max(lim,v); x+=1) line.push({x, y:phiEq(tm, psi, Math.min(x,lim))});
+  const o = base("VBP (%)", "φ (°)"); o.plugins.legend.display = false;
+  mk("chCalc", {data:{datasets:[{type:"line", data:line, borderColor:"#1f78b4", pointRadius:0, borderWidth:2},
+    {type:"scatter", data:[{x:v, y:ph}], backgroundColor:C.red, pointRadius:7}]}, options:o});
+}
+
+/* ---------- numerical ---------- */
+function initNum(){
+  document.getElementById("nuM").onchange = drawNum; document.getElementById("nuS").onchange = drawK;
+  drawNum(); drawK();
+  figCards("figsNum", ["thesis_fig12.jpg","thesis_fig25.jpg","thesis_fig26.jpg","thesis_fig27.jpg","thesis_fig28.jpg","annexE_figE1.jpg"]);
+}
+function drawNum(){
+  const m = document.getElementById("nuM").value, ds = [];
+  const mat = T.nummatrices.filter(r => r[0] === m);
+  ["spheres","cubes","irregular"].forEach(s => {
+    const r = T.numconf.filter(x => x.matrix===m && x.shape===s).sort((a,b)=>a.vbp-b.vbp);
+    ds.push({type:"line", label:`${s} (model)`, data:r.map(x=>({x:x.vbp,y:x.phi})), borderColor:C[s], backgroundColor:C[s], pointRadius:4, borderWidth:2});
+    ds.push({type:"line", label:`${s} (Eq. 7.3)`, data:r.map(x=>({x:x.vbp,y:x.phi_eq})), borderColor:C[s], borderDash:[6,4], pointRadius:0, borderWidth:1.6});
+  });
+  mk("chNum", {data:{datasets:ds}, options: base("VBP (%)", "Friction angle φ (°)")});
+}
+function drawK(){
+  const s = document.getElementById("nuS").value, ds = [];
+  [["Sand","#5a6472",[]],["Silt",C[s],[]]].forEach(([m,col]) => {
+    const r = T.numconf.filter(x => x.matrix===m && x.shape===s).sort((a,b)=>a.vbp-b.vbp);
+    ds.push({type:"line", label:`${m} matrix`, data:r.map(x=>({x:x.vbp,y:x.k})), borderColor:col, backgroundColor:col, pointRadius:5, borderWidth:2});
+  });
+  const kexp = kPsi({spheres:1, cubes:0.806, irregular:0.65}[s]);
+  ds.push({type:"line", label:`Formulation, k = ${kexp.toFixed(4)}`, data:[{x:0,y:kexp},{x:55,y:kexp}], borderColor:C.red, borderDash:[6,4], pointRadius:0});
+  const o = base("VBP (%)", "Relative rate k (1/%)"); o.scales.y.min = 0;
+  mk("chK", {data:{datasets:ds}, options:o});
+}
+
+/* ---------- probabilistic ---------- */
+const MODS = [["Conventional scenario","conv"],["Bimsoil scenario with matrix cohesion (proposed)","mat"],["Bimsoil scenario with reduced cohesion","red"]];
+const MOD_ST = {"MODELO CONVENCIONAL":"Conventional", "BIMSOIL MATRIZ":"Bimsoil, matrix cohesion (proposed)", "BIMSOIL":"Bimsoil, reduced cohesion"};
+const UNIT_EN = {"Depósitos Aluviotorrenciales":"Alluviotorrential deposit","Depósitos Antrópicos":"Anthropic deposit","Depósitos de Deslizamiento":"Landslide deposit",
+  "Depósitos de Talus":"Talus deposit","Depósitos de Vertiente":"Slope deposit, generic","Dunita de Medellín":"Medellín Dunite",
+  "Flujo de escombros de Dunita con talco compactado":"Compacted debris flow, with talc","Flujo de escombros de Dunita suelto":"Loose debris flow, dunitic",
+  "Flujo mixto de Dunita compactado":"Compacted mixed flow, dunitic","Flujo mixto de Dunita suelto":"Loose mixed flow, dunitic","Saprolito de Dunita":"Dunite saprolite (Horizon V)",
+  "TOTAL (todas las unidades)":"Study zone"};
+function initPro(){
+  document.getElementById("visorFrame").src = "visor/index.html";
+  const vars = [...new Set(T.hazard_summary.map(x=>x.var))];
+  const hv = document.getElementById("hzV"), hs = document.getElementById("hzS");
+  hv.innerHTML = vars.map(v => `<option>${esc(v)}</option>`).join("");
+  hv.value = "Total annual probability of failure";
+  const fillS = () => { const sc = [...new Set(T.hazard_summary.filter(x=>x.var===hv.value).map(x=>x.scen))];
+    hs.innerHTML = sc.map(v => `<option>${esc(v)}</option>`).join(""); drawHz(); };
+  hv.onchange = fillS; hs.onchange = drawHz; fillS();
+  document.getElementById("stV").onchange = drawSt; document.getElementById("stS").onchange = drawSt; drawSt();
+  figCards("figsPro", ["thesis_fig29.jpg","thesis_fig30.jpg","thesis_fig37.jpg","thesis_fig38.jpg","thesis_fig39.jpg","thesis_fig13.jpg"]);
+}
+function drawHz(){
+  const v = document.getElementById("hzV").value, s = document.getElementById("hzS").value;
+  const rows = MODS.map(([m]) => T.hazard_summary.find(x => x.var===v && x.scen===s && x.model===m));
+  const pct = (r,k) => r ? 100*r[k]/r.area : 0;
+  const ds = [["low","Low",C.low],["med","Medium",C.med],["high","High",C.high]].map(([k,t,c]) => ({label:t, data:rows.map(r=>+pct(r,k).toFixed(1)), backgroundColor:c, borderColor:"#fff", borderWidth:1}));
+  const o = base("Share of the study zone (%)", ""); o.indexAxis = "y"; o.scales.x.stacked = true; o.scales.y.stacked = true; o.scales.x.max = 100; o.scales.y.type = "category";
+  o.plugins.tooltip.callbacks = {label: c => `${c.dataset.label}: ${c.raw} % (${(rows[c.dataIndex][["low","med","high"][c.datasetIndex]]).toFixed(1)} ha)`};
+  mk("chHz", {type:"bar", data:{labels:["Conventional","Bimsoil, matrix cohesion (proposed)","Bimsoil, reduced cohesion"], datasets:ds}, options:o});
+}
+function drawSt(){
+  let v = document.getElementById("stV").value, pct = false;
+  if (v.endsWith("|pct")) { v = v.split("|")[0]; pct = true; }
+  const [rain, pga] = document.getElementById("stS").value.split("|");
+  const rows = T.stats.filter(x => x.var===v && x.rain===rain && x.pga===pga);
+  const units = [...new Set(rows.map(x=>x.unit))].filter(u => !u.startsWith("TOTAL"));
+  units.push("TOTAL (todas las unidades)");
+  const ds = [["MODELO CONVENCIONAL",C.conv],["BIMSOIL MATRIZ",C.mat],["BIMSOIL",C.red]].map(([m,c]) => ({label:MOD_ST[m], backgroundColor:c,
+    data: units.map(u => { const r = rows.find(x=>x.model===m && x.unit===u); return r ? (pct ? r.pct_fs1 : r.mean) : null; })}));
+  const yT = pct ? "Area with FS < 1 (%)" : v.startsWith("FS") ? "Mean safety factor" : "Mean total annual PF";
+  const o = base("", yT); o.scales.x.type = "category"; o.scales.x.ticks.autoSkip = false; o.scales.x.ticks.maxRotation = 60; o.scales.x.ticks.minRotation = 40;
+  if (v === "r_PFT") o.plugins.tooltip.callbacks = {label: c => `${c.dataset.label}: ${c.raw!=null ? c.raw.toExponential(2) : "–"}`};
+  mk("chSt", {type:"bar", data:{labels:units.map(u=>UNIT_EN[u]||u), datasets:ds}, options:o});
+  document.getElementById("stNote").textContent = v.startsWith("FS") ? "Static safety factors do not change with the scenario. Values above 10 are taken as 10. The last group is the whole study zone." : "Mean of the cells of each unit. The last group is the whole study zone.";
+}
+
+/* ---------- support ---------- */
+function partOf(x){
+  if (x.src !== "thesis") return x.src;
+  const n = parseInt(x.num); if (isNaN(n)) return "frame";
+  if (n >= 14 && n <= 24) return "exp"; if (n >= 25 && n <= 28) return "num"; if (n >= 29) return "pro";
+  if ([4,5,6,7,8,9,10].includes(n)) return "exp"; if ([11,12].includes(n)) return "num"; if (n === 13) return "pro";
+  return "frame";
+}
+function drawFigs(){
+  const p = document.getElementById("fgP").value, q = document.getElementById("fgQ").value.trim().toLowerCase();
+  const list = T.figs.filter(x => x.num !== "GA_es" && (p==="all" || partOf(x)===p) && (!q || x.caption.toLowerCase().includes(q)));
+  document.getElementById("fgN").textContent = `${list.length} figure${list.length===1?"":"s"}`;
+  document.getElementById("figsAll").innerHTML = list.map(x => `<figure><img loading="lazy" src="figs/${esc(x.file)}" alt="${esc(x.caption)}" data-cap="${esc(x.caption)}"><figcaption>${esc(x.caption)}</figcaption></figure>`).join("") || `<p class="muted">No figure matches.</p>`;
+}
+const TBL = {
+  spec: () => [["Specimen","Population","Geometry","Ψ","VBP (%)","φ (°)","c (kPa)","tan φ","Dilation ψd (°)"], T.specimens.map(x=>[x.id,x.pop,x.geom,x.psi,x.vbp,x.phi,x.c,x.tanphi,x.dil])],
+  num: () => [["Matrix","Shape","VBP (%)","φ model (°)","c model (kPa)","k model (1/%)","φ Eq. 7.3 (°)","Difference (°)"], T.numconf.map(x=>[x.matrix,x.shape,x.vbp,x.phi,x.c,x.k,x.phi_eq,x.diff])],
+  units: () => [["Geological unit","VBP (%)","P10 (%)","P90 (%)","Ψ"], T.units_vbp.map(x=>[x.unit,x.vbp,x.p10,x.p90,x.psi])],
+  params: () => [T.params_geo_header.map(h=>({Modelo:"Characterization",Desc_geo:"Geological unit"}[h]||h)), T.params_geo.map(r=>[MOD_ST[r[0]]||r[0], UNIT_EN[r[1]]||r[1], ...r.slice(2)])],
+  haz: () => [["Variable","Scenario","Characterization","Geological unit","Area (ha)","Low (ha)","Medium (ha)","High (ha)"], T.hazard_unit.map(x=>[x.var,x.scen,x.model,x.unit,x.area,x.low,x.med,x.high])],
+  stats: () => [["Characterization","Rain Tr","PGA Tr","Variable","Geological unit","Mean","SD","Min","Median","Max","% area FS<1","% area FS<1.5"],
+    T.stats.map(x=>[MOD_ST[x.model]||x.model, x.rain.replace("años","years"), x.pga.replace("años","years"), x.var, UNIT_EN[x.unit]||x.unit, x.mean, x.sd, x.min, x.median, x.max, x.pct_fs1, x.x])],
+};
+let sortCol = -1, sortDir = 1;
+function drawTbl(){
+  const [h, rows0] = TBL[document.getElementById("tbS").value]();
+  const q = document.getElementById("tbQ").value.trim().toLowerCase();
+  let rows = rows0.filter(r => !q || r.join(" ").toLowerCase().includes(q));
+  if (sortCol >= 0) rows = rows.slice().sort((a,b) => { const x=a[sortCol], y=b[sortCol]; return (typeof x==="number" && typeof y==="number" ? x-y : String(x??"").localeCompare(String(y??""))) * sortDir; });
+  const fmt = v => v==null ? "" : typeof v==="number" ? (Math.abs(v) > 0 && Math.abs(v) < 0.001 ? v.toExponential(2) : (+v.toFixed(4)).toString()) : v;
+  document.getElementById("tb").innerHTML = `<thead><tr>${h.map((x,i)=>`<th data-i="${i}" scope="col">${esc(x)}${i===sortCol?(sortDir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r=>`<tr>${r.map(v=>`<td class="${typeof v==="number"?"n":""}">${esc(fmt(v))}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  document.getElementById("tbN").textContent = `${rows.length} of ${rows0.length} rows. Click a column header to sort.`;
+}
+function initSup(){
+  document.getElementById("fgP").onchange = drawFigs; document.getElementById("fgQ").oninput = drawFigs; drawFigs();
+  document.getElementById("tbS").onchange = () => { sortCol = -1; drawTbl(); }; document.getElementById("tbQ").oninput = drawTbl;
+  document.getElementById("tb").onclick = e => { const th = e.target.closest("th"); if (!th) return; const i = +th.dataset.i; sortDir = sortCol===i ? -sortDir : 1; sortCol = i; drawTbl(); };
+  drawTbl();
+}
+show();
+}
 </script>
 </body>
 </html>
