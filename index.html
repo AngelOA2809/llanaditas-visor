@@ -28,7 +28,9 @@ a{color:var(--accent)}
 <body>
 
 <style>
-header.top{border-bottom:1px solid var(--line);padding:22px 0 0}
+header.top{border-bottom:1px solid var(--line);padding:14px 0 0}
+.theme{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;margin-bottom:12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.theme:hover{border-color:var(--muted)}
 .who{font-size:14px;color:var(--muted);margin-bottom:6px}
 nav.tabs{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--line)}
 nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
@@ -38,6 +40,7 @@ nav.tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 </style>
 <header class="top">
   <div class="wrap">
+    <button id="themeBtn" class="theme" type="button" aria-label="Switch between light and dark mode"><span id="themeIco" aria-hidden="true">◐</span> <span id="themeTxt">Dark mode</span></button>
     <div class="who">Melissa Parra · Doctoral thesis on bimsoils · Universidad de Medellín</div>
     <h1>From the shear box to the hillside</h1>
     <p class="muted" style="margin-top:0">Block content and shape in the strength and landslide hazard of bimsoils: experimental, numerical and probabilistic models, applied to the Llanaditas hillside in Medellín.</p>
@@ -266,12 +269,24 @@ dialog button{position:absolute;top:8px;right:8px;min-height:40px;min-width:40px
 <script>
 {
 const T = window.THESIS;
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const probe = document.createElement("span"); probe.style.display = "none"; document.body.appendChild(probe);
+const css = n => { probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
 const C = {Sphere:"#d95f02", Cube:"#1f78b4", Irregular:"#1b9e77", spheres:"#d95f02", cubes:"#1f78b4", irregular:"#1b9e77",
            conv:"#8c8c8c", mat:"#6a3d9a", red:"#c0392b", low:"#41ab5d", med:"#fec44f", high:"#99000d"};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const charts = {};
+const drawers = new Set();
 function mk(id, cfg){ if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); return charts[id]; }
+function redrawAll(){ drawers.forEach(f => f()); }
+/* ---------- theme ---------- */
+const root = document.documentElement;
+function isDark(){ const t = root.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; }
+function paintBtn(){ const d = isDark(); document.getElementById("themeTxt").textContent = d ? "Light mode" : "Dark mode"; document.getElementById("themeIco").textContent = d ? "☀" : "☾"; }
+try { const saved = localStorage.getItem("theme"); if (saved) root.dataset.theme = saved; } catch(e) {}
+document.getElementById("themeBtn").onclick = () => { root.dataset.theme = isDark() ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch(e) {} paintBtn(); redrawAll(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!root.dataset.theme) { paintBtn(); redrawAll(); } });
+paintBtn();
 function base(xT, yT, extra={}){
   const ink = css("--ink"), grid = css("--line"), mut = css("--muted");
   return Object.assign({responsive:true, maintainAspectRatio:false, animation:false,
@@ -322,7 +337,7 @@ function initExp(){
   ["cPhi","cC","cV","cS","cPsi"].forEach(id => document.getElementById(id).oninput = calc); calc();
   figCards("figsExp", ["thesis_fig9.jpg","thesis_fig17.jpg","thesis_fig18.jpg","thesis_fig22.jpg","thesis_fig23.jpg","thesis_fig24.jpg"]);
 }
-function drawEnv(){
+function drawEnv(){ drawers.add(drawEnv);
   const pop = document.getElementById("exSeries").value;
   const sp = T.specimens.filter(x => x.pop === pop).sort((a,b) => a.vbp - b.vbp);
   const col = C[sp[0].geom], n = sp.length;
@@ -341,7 +356,7 @@ function drawEnv(){
   charts.chEnv.options.scales.x.min = 0; charts.chEnv.options.scales.y.min = 0; charts.chEnv.update();
   document.getElementById("exNote").textContent = "Points: failure point of each valid loading stage. Lines: adopted envelope of each specimen; dashed, the matrix without blocks (VBP 0). Darker colour means higher VBP.";
 }
-function drawPhi(){
+function drawPhi(){ drawers.add(drawPhi);
   const all = document.getElementById("exPop").value === "all";
   const ds = [];
   ["Sphere","Cube","Irregular"].forEach(g => {
@@ -354,7 +369,7 @@ function drawPhi(){
   o.plugins.tooltip.callbacks = {label: c => c.raw.id ? `${c.raw.id} (${c.raw.pop}): VBP ${c.raw.x} %, φ ${c.raw.y}°` : `${c.dataset.label}: ${c.raw.y.toFixed(1)}° at ${c.raw.x} %`};
   mk("chPhi", {data:{datasets:ds}, options:o});
 }
-function calc(){
+function calc(){ drawers.add(calc);
   const sel = document.getElementById("cS").value;
   document.getElementById("cPsiL").hidden = sel !== "x";
   const psi = sel === "x" ? +document.getElementById("cPsi").value : +sel;
@@ -384,7 +399,7 @@ function initNum(){
   drawNum(); drawK();
   figCards("figsNum", ["thesis_fig12.jpg","thesis_fig25.jpg","thesis_fig26.jpg","thesis_fig27.jpg","thesis_fig28.jpg","annexE_figE1.jpg"]);
 }
-function drawNum(){
+function drawNum(){ drawers.add(drawNum);
   const m = document.getElementById("nuM").value, ds = [];
   const mat = T.nummatrices.filter(r => r[0] === m);
   ["spheres","cubes","irregular"].forEach(s => {
@@ -394,7 +409,7 @@ function drawNum(){
   });
   mk("chNum", {data:{datasets:ds}, options: base("VBP (%)", "Friction angle φ (°)")});
 }
-function drawK(){
+function drawK(){ drawers.add(drawK);
   const s = document.getElementById("nuS").value, ds = [];
   [["Sand","#5a6472",[]],["Silt",C[s],[]]].forEach(([m,col]) => {
     const r = T.numconf.filter(x => x.matrix===m && x.shape===s).sort((a,b)=>a.vbp-b.vbp);
@@ -426,7 +441,7 @@ function initPro(){
   document.getElementById("stV").onchange = drawSt; document.getElementById("stS").onchange = drawSt; drawSt();
   figCards("figsPro", ["thesis_fig29.jpg","thesis_fig30.jpg","thesis_fig37.jpg","thesis_fig38.jpg","thesis_fig39.jpg","thesis_fig13.jpg"]);
 }
-function drawHz(){
+function drawHz(){ drawers.add(drawHz);
   const v = document.getElementById("hzV").value, s = document.getElementById("hzS").value;
   const rows = MODS.map(([m]) => T.hazard_summary.find(x => x.var===v && x.scen===s && x.model===m));
   const pct = (r,k) => r ? 100*r[k]/r.area : 0;
@@ -435,7 +450,7 @@ function drawHz(){
   o.plugins.tooltip.callbacks = {label: c => `${c.dataset.label}: ${c.raw} % (${(rows[c.dataIndex][["low","med","high"][c.datasetIndex]]).toFixed(1)} ha)`};
   mk("chHz", {type:"bar", data:{labels:["Conventional","Bimsoil, matrix cohesion (proposed)","Bimsoil, reduced cohesion"], datasets:ds}, options:o});
 }
-function drawSt(){
+function drawSt(){ drawers.add(drawSt);
   let v = document.getElementById("stV").value, pct = false;
   if (v.endsWith("|pct")) { v = v.split("|")[0]; pct = true; }
   const [rain, pga] = document.getElementById("stS").value.split("|");
